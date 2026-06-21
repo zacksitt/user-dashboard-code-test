@@ -9,7 +9,7 @@ cp api/.env.example api/.env
 cp frontend/.env.example frontend/.env
 
 docker compose up -d --build
-make seed
+docker compose run api /app/seed
 ```
 
 | Service  | URL |
