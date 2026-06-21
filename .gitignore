@@ -1,0 +1,8 @@
+api/.env
+frontend/.env
+api/coverage.out
+api/tmp/
+api/build-errors.log
+node_modules/
+dist/
+*.log

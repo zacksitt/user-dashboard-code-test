@@ -1,0 +1,121 @@
+package auth
+
+import (
+	"encoding/json"
+	"errors"
+
+	"github.com/gin-gonic/gin"
+
+	"user-dashboard/api/internal/platform/util"
+)
+
+func bindLoginRequest(c *gin.Context) (LoginRequest, error) {
+	raw, err := parseJSONBody(c)
+	if err != nil {
+		return LoginRequest{}, err
+	}
+
+	emailRaw, err := requireStringField(raw, "email", true)
+	if err != nil {
+		return LoginRequest{}, err
+	}
+	password, err := requireStringField(raw, "password", true)
+	if err != nil {
+		return LoginRequest{}, err
+	}
+
+	email, err := util.PrepareEmail(emailRaw)
+	if err != nil {
+		return LoginRequest{}, err
+	}
+	if err := util.ValidateLoginPassword(password); err != nil {
+		return LoginRequest{}, err
+	}
+
+	return LoginRequest{Email: email, Password: password}, nil
+}
+
+func parseJSONBody(c *gin.Context) (map[string]json.RawMessage, error) {
+	var raw map[string]json.RawMessage
+	if err := c.ShouldBindJSON(&raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+func requireStringField(raw map[string]json.RawMessage, field string, required bool) (string, error) {
+	val, ok := raw[field]
+	if !ok || string(val) == "null" {
+		if required {
+			return "", fieldRequiredError(field)
+		}
+		return "", nil
+	}
+	return requireStringValue(val, field)
+}
+
+func requireStringValue(raw json.RawMessage, field string) (string, error) {
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return "", fieldTypeError(field)
+	}
+	return value, nil
+}
+
+func fieldRequiredError(field string) error {
+	switch field {
+	case "email":
+		return util.ValidationError{Message: "email is required"}
+	case "password":
+		return util.ValidationError{Message: "password is required"}
+	default:
+		return util.ValidationError{Message: "validation failed"}
+	}
+}
+
+func fieldTypeError(field string) error {
+	switch field {
+	case "email":
+		return util.ValidationError{Message: "email contains invalid characters"}
+	case "password":
+		return util.ValidationError{Message: "password contains invalid characters"}
+	default:
+		return util.ValidationError{Message: "validation failed"}
+	}
+}
+
+func validationErrorFromBind(err error) (util.ValidationError, bool) {
+	var valErr util.ValidationError
+	if errors.As(err, &valErr) {
+		return valErr, true
+	}
+	return util.ValidationError{}, false
+}
+
+func validationMessage(err error) string {
+	msg := err.Error()
+	switch {
+	case contains(msg, "Email"):
+		if contains(msg, "email") {
+			return "email must be a valid email address"
+		}
+		return "email must be between 3 and 100 characters"
+	case contains(msg, "Password"):
+		return "password must be at least 8 characters"
+	default:
+		return "validation failed"
+	}
+}
+
+func contains(s, substr string) bool {
+	return len(s) >= len(substr) && (s == substr || findSubstring(s, substr))
+}
+
+func findSubstring(s, substr string) bool {
+	for i := 0; i <= len(s)-len(substr); i++ {
+		if s[i:i+len(substr)] == substr {
+			return true
+		}
+	}
+	return false
+}
